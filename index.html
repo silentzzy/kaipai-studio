@@ -1466,16 +1466,16 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       </dl>
       <p class="review-note">
         <svg class="icon"><use href="#i-info"/></svg>
-        <span>视频只保存在当前页面，下载或通过系统分享后才会存到相册 / 电脑。确认满意再保存吧。</span>
+        <span id="reviewNoteText">视频只保存在当前页面，下载后才会写入你的设备。确认满意再下载保存吧。</span>
       </p>
-      <div class="review-actions">
+      <div class="review-actions" id="reviewActions">
         <button class="btn btn-primary btn-wide" id="reviewDownloadBtn" type="button">
           <svg class="icon"><use href="#i-download"/></svg>
           <span id="reviewDownloadLabel">下载视频</span>
         </button>
         <button class="btn btn-ghost btn-wide" id="reviewShareBtn" type="button" hidden>
           <svg class="icon"><use href="#i-upload"/></svg>
-          <span id="reviewShareLabel">存到相册 / 分享</span>
+          <span id="reviewShareLabel">保存到相册</span>
         </button>
         <div class="review-secondary">
           <button class="btn btn-ghost" id="retakeBtn" type="button">
@@ -1518,7 +1518,7 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       <article class="help-step">
         <span class="step-no">STEP 03</span>
         <h3>开拍并下载</h3>
-        <p>点击「开始录制」，倒计时结束后提词器会自动滚动。讲完点「结束录制」，预览满意后下载成片；iPhone 上可点「存到相册 / 分享」。</p>
+        <p>点击「开始录制」，倒计时结束后提词器会自动滚动。讲完点「结束录制」，预览满意后保存成片；在 iPhone 上点「保存到相册」，再于系统面板选择「存储视频」即可。</p>
       </article>
     </div>
 
@@ -1739,6 +1739,7 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
     },
     takes: [],
     reviewTakeId: null,
+    reviewAlbumFirst: false,
     confirmResolver: null
   };
 
@@ -1841,6 +1842,8 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
     reviewFormat: $('reviewFormat'),
     reviewSize: $('reviewSize'),
     reviewState: $('reviewState'),
+    reviewActions: $('reviewActions'),
+    reviewNoteText: $('reviewNoteText'),
     reviewDownloadBtn: $('reviewDownloadBtn'),
     reviewDownloadLabel: $('reviewDownloadLabel'),
     reviewShareBtn: $('reviewShareBtn'),
@@ -3259,13 +3262,11 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
     els.reviewRes.textContent = `${take.width} × ${take.height}`;
     els.reviewFormat.textContent = `${take.ext.toUpperCase()} · 30 fps`;
     els.reviewSize.textContent = formatSize(take.size);
-    els.reviewState.textContent = take.downloaded ? '已下载' : '待下载';
-    els.reviewDownloadLabel.textContent = take.downloaded ? '再次下载' : '下载视频';
-    els.reviewDownloadBtn.classList.toggle('is-done', take.downloaded);
     updateReviewShare(take);
     if (!els.reviewDialog.open) {
       els.reviewDialog.showModal();
-      setTimeout(() => { try { els.reviewDownloadBtn.focus({ preventScroll: true }); } catch (e) {} }, 30);
+      const primary = state.reviewAlbumFirst ? els.reviewShareBtn : els.reviewDownloadBtn;
+      setTimeout(() => { try { primary.focus({ preventScroll: true }); } catch (e) {} }, 30);
     }
   }
   function closeDialogs() {
@@ -3284,14 +3285,11 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       a.click();
       a.remove();
       take.downloaded = true;
-      if (state.reviewTakeId === takeId) {
-        els.reviewDownloadLabel.textContent = '再次下载';
-        els.reviewDownloadBtn.classList.add('is-done');
-        els.reviewState.textContent = '已下载';
-        updateReviewShare(take);
-      }
+      if (state.reviewTakeId === takeId) updateReviewShare(take);
       renderTakes();
-      showToast('已开始下载，请在浏览器的下载列表中查看', 'success', 2400, { key: 'download' });
+      showToast(isAppleTouch()
+        ? '已开始下载，文件会保存到「文件」App 的下载项里'
+        : '已开始下载，请在浏览器的下载列表中查看', 'success', 2600, { key: 'download' });
     } catch (e) {
       showToast('下载失败，请重试或更换浏览器', 'error', 3000, { key: 'download-error' });
     }
@@ -3302,42 +3300,97 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       return new File([take.blob], take.filename, { type });
     } catch (e) { return null; }
   }
-  function updateReviewShare(take) {
-    if (!els.reviewShareBtn) return;
-    const file = shareFileFor(take);
-    let canShare = false;
-    try {
-      canShare = !!(file && navigator.share && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] }));
-    } catch (e) { canShare = false; }
-    els.reviewShareBtn.hidden = !canShare;
-    if (!canShare) return;
-    const onTouch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
-    if (take.shared && !take.downloaded) els.reviewShareLabel.textContent = '已打开分享面板 · 再次分享';
-    else if (take.downloaded) els.reviewShareLabel.textContent = onTouch ? '发送 / 分享视频' : '用其他应用打开';
-    else els.reviewShareLabel.textContent = onTouch ? '存到相册 / 分享' : '分享视频';
+  function isTouchLike() {
+    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
   }
-  const shareFeedbackTimers = new Map();
+  function isAppleTouch() {
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+  }
+  function canShareTake(take) {
+    const file = shareFileFor(take);
+    let ok = false;
+    try {
+      ok = !!(file && navigator.share && typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] }));
+    } catch (e) { ok = false; }
+    return { file, ok };
+  }
+  function updateReviewShare(take) {
+    if (!els.reviewShareBtn || !els.reviewDownloadBtn) return;
+    const canShare = canShareTake(take).ok;
+    const onTouch = isTouchLike();
+    // On iPhone the shared system sheet is the only way a web app can offer "Save Video" to Photos.
+    // Make it the primary action there; desktop browsers and unsupported browsers keep download primary.
+    const albumFirst = !!(canShare && isAppleTouch());
+    state.reviewAlbumFirst = albumFirst;
+    els.reviewShareBtn.hidden = !canShare;
+    els.reviewShareBtn.classList.toggle('btn-primary', albumFirst);
+    els.reviewShareBtn.classList.toggle('btn-ghost', !albumFirst);
+    els.reviewDownloadBtn.classList.toggle('btn-primary', !albumFirst);
+    els.reviewDownloadBtn.classList.toggle('btn-ghost', albumFirst);
+    els.reviewDownloadBtn.classList.toggle('is-done', !albumFirst && take.downloaded);
+    if (els.reviewActions) {
+      if (albumFirst) els.reviewActions.insertBefore(els.reviewShareBtn, els.reviewDownloadBtn);
+      else els.reviewActions.insertBefore(els.reviewDownloadBtn, els.reviewShareBtn);
+    }
+    els.reviewDownloadLabel.textContent = albumFirst
+      ? (take.downloaded ? '已下载到文件 · 再次下载' : '下载到文件')
+      : (take.downloaded ? '再次下载' : '下载视频');
+    if (canShare) {
+      if (take.shared) {
+        els.reviewShareLabel.textContent = albumFirst
+          ? '已打开分享面板 · 再次保存'
+          : (onTouch ? '已打开分享面板 · 再次分享' : '已分享 · 用其他应用打开');
+      } else if (albumFirst) {
+        els.reviewShareLabel.textContent = '保存到相册';
+      } else {
+        els.reviewShareLabel.textContent = onTouch
+          ? '存到相册 / 分享'
+          : (take.downloaded ? '用其他应用打开' : '分享视频');
+      }
+    }
+    if (albumFirst) {
+      els.reviewState.textContent = take.downloaded ? '已下载到文件' : (take.shared ? '已打开分享面板' : '待保存');
+      if (els.reviewNoteText) els.reviewNoteText.textContent = '点「保存到相册」后，在系统面板里选「存储视频」即可存入相册；也可以下载到文件。视频只存在当前页面，请先保存。';
+    } else {
+      els.reviewState.textContent = take.downloaded ? '已下载' : (take.shared ? (onTouch ? '已打开分享面板' : '已分享') : (onTouch ? '待保存' : '待下载'));
+      if (els.reviewNoteText) {
+        els.reviewNoteText.textContent = canShare
+          ? '视频只保存在当前页面，下载或通过系统分享后才会存到相册 / 设备。确认满意再保存吧。'
+          : (onTouch
+            ? '当前浏览器不支持直接打开系统分享面板，请先下载到文件；在 iPhone 上建议用 Safari 打开。'
+            : '视频只保存在当前页面，下载后才会写入你的设备。确认满意再下载保存吧。');
+      }
+    }
+  }
   async function shareTake(takeId) {
     const take = state.takes.find((t) => t.id === takeId);
     if (!take) return;
-    const file = shareFileFor(take);
-    let canShare = false;
-    try { canShare = !!(file && navigator.share && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })); } catch (e) { canShare = false; }
-    if (!canShare) { downloadTake(takeId); return; }
+    const { file, ok: canShare } = canShareTake(take);
+    if (!canShare) {
+      showToast('当前无法打开系统分享面板，已改为下载文件', 'info', 2800, { key: 'share' });
+      downloadTake(takeId);
+      return;
+    }
+    let sharePromise;
     try {
-      await navigator.share({ files: [file], title: take.title, text: `${take.title} · 口播视频` });
-      // On iOS "Save Video" returns immediately after the sheet closes. Give the share sheet a moment
-      // to appear, then avoid promising that a file was saved when the OS does not tell us.
-      const timer = setTimeout(() => {
-        take.shared = true;
-        if (state.reviewTakeId === takeId) updateReviewShare(take);
-        showToast('已打开系统分享面板，可在其中「存储视频」到相册或发送给朋友', 'success', 3000, { key: 'share' });
-      }, 450);
-      shareFeedbackTimers.set(takeId, timer);
+      sharePromise = navigator.share({ files: [file], title: take.title, text: `${take.title} · 口播视频` });
+      showToast(isAppleTouch()
+        ? '在系统面板里点「存储视频」，即可把这条视频存入相册'
+        : '已打开系统分享面板，可保存视频或发送给朋友', 'success', 3800, { key: 'share' });
+      await sharePromise;
     } catch (err) {
       if (err && err.name === 'AbortError') return;
-      showToast('系统分享没有完成，可以先下载到本地再分享', 'info', 3200, { key: 'share' });
+      showToast(isAppleTouch()
+        ? '系统分享没有完成，可以先点「下载到文件」再存入相册或分享'
+        : '系统分享没有完成，可以先下载到本地再分享', 'info', 3200, { key: 'share' });
+      return;
     }
+    take.shared = true;
+    if (state.reviewTakeId === takeId) updateReviewShare(take);
+    renderTakes();
   }
   function renderTakes() {
     const takes = state.takes;
@@ -3378,10 +3431,11 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       strong.textContent = `第 ${pad2(take.number)} 条`;
       titleRow.appendChild(strong);
       const badge = document.createElement('span');
-      badge.className = `take-badge ${take.downloaded ? 'is-done' : 'is-pending'}`;
-      badge.innerHTML = iconMarkup(take.downloaded ? 'check' : 'clock');
+      const pending = !take.downloaded && !take.shared;
+      badge.className = `take-badge ${pending ? 'is-pending' : 'is-done'}`;
+      badge.innerHTML = iconMarkup(pending ? 'clock' : 'check');
       const badgeText = document.createElement('span');
-      badgeText.textContent = take.downloaded ? '已下载' : '待下载';
+      badgeText.textContent = take.downloaded ? '已下载' : (take.shared ? '已分享' : (isTouchLike() ? '待保存' : '待下载'));
       badge.appendChild(badgeText);
       titleRow.appendChild(badge);
       info.appendChild(titleRow);
