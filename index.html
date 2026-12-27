@@ -1275,7 +1275,7 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
               <span class="art-dot"></span>
             </div>
             <h2 id="cameraOffTitle">镜头已就位，等你开拍</h2>
-            <p id="cameraOffText">开启摄像头和麦克风，在这里完成拍摄。<br>所有画面只在你的电脑上处理，不会上传。</p>
+            <p id="cameraOffText">开启摄像头和麦克风，在这里完成拍摄。<br>所有画面只在你的设备上处理，不会上传。</p>
             <div class="camera-error" id="cameraError" role="alert" hidden></div>
             <button class="btn btn-primary" id="enableCameraBtn" type="button">
               <svg class="icon"><use href="#i-camera"/></svg>
@@ -1419,7 +1419,7 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       <div class="takes-head">
         <div>
           <h3>本次拍摄</h3>
-          <p>片段只存在当前页面，下载后才保存到电脑</p>
+          <p>片段只存在当前页面，下载或分享后才保存到相册 / 电脑</p>
         </div>
       </div>
       <div class="takes-list" id="takesList"></div>
@@ -1466,7 +1466,7 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       </dl>
       <p class="review-note">
         <svg class="icon"><use href="#i-info"/></svg>
-        <span>视频只保存在当前页面，下载后才会写入你的电脑。确认满意就下载保存吧。</span>
+        <span>视频只保存在当前页面，下载或通过系统分享后才会存到相册 / 电脑。确认满意再保存吧。</span>
       </p>
       <div class="review-actions">
         <button class="btn btn-primary btn-wide" id="reviewDownloadBtn" type="button">
@@ -2279,7 +2279,7 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
       return '摄像头正被其他应用占用，或暂时无法启动。请关闭占用摄像头的应用后重试。';
     }
     if (name === 'NotSupportedError' || name === 'TypeError' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      return '当前页面无法调用摄像头。电脑请用最新版 Chrome / Edge 打开；iPhone 请先用 start-iphone.bat 启动 HTTPS 并信任本机证书。';
+      return '当前页面无法调用摄像头。请使用最新版 Safari / Chrome / Edge 通过 HTTPS 打开；若通过电脑局域网安装，请先用 start-iphone.bat 启动并信任本机证书。';
     }
     return `镜头开启失败：${(err && err.message) || '未知原因'}。请重试或更换浏览器。`;
   }
@@ -3424,7 +3424,7 @@ dialog.modal[open]{animation:modalIn .26s var(--ease) both;}
     if (!take) return;
     const ok = await askConfirm({
       title: `删除第 ${pad2(take.number)} 条成片？`,
-      text: take.downloaded ? '删除后将无法在本页面再次预览或下载这条视频，已经保存到电脑的文件不受影响。' : '这条视频还没有下载，删除后无法恢复。',
+      text: take.downloaded ? '删除后将无法在本页面再次预览或下载这条视频，已经保存到相册 / 电脑的文件不受影响。' : '这条视频还没有保存，删除后无法恢复。',
       okLabel: '删除',
       tone: 'danger'
     });

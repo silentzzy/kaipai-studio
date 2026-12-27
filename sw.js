@@ -1,7 +1,7 @@
 // 开拍 · 口播工作台 —— 离线外壳 Service Worker
 // 只缓存界面资源（页面、图标、manifest），不接触摄像头画面、脚本草稿、录制片段或网络请求。
 // 修改界面资源后请同步递增 CACHE_VERSION，让旧缓存自动淘汰。
-const CACHE_VERSION = 'kaipai-shell-v6';
+const CACHE_VERSION = 'kaipai-shell-v7';
 const SHELL_ASSETS = [
   './',
   './index.html',
